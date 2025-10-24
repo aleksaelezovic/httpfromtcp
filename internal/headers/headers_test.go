@@ -14,7 +14,7 @@ func TestHeadersParsing(t *testing.T) {
 	n, done, err := headers.Parse(data)
 	require.NoError(t, err)
 	require.NotNil(t, headers)
-	assert.Equal(t, "localhost:42069", headers["Host"])
+	assert.Equal(t, "localhost:42069", headers["host"])
 	assert.Equal(t, 23, n)
 	assert.False(t, done)
 
@@ -36,17 +36,25 @@ func TestHeadersParsing(t *testing.T) {
 	require.NoError(t, err2)
 	require.NoError(t, err3)
 	require.NotNil(t, headers)
-	assert.Equal(t, "localhost:42069", headers["Host"])
-	assert.Equal(t, "application/json", headers["Content-Type"])
+	assert.Equal(t, "localhost:42069", headers["host"])
+	assert.Equal(t, "application/json", headers["content-type"])
 	assert.Equal(t, len(data)-2, n1+n2)
 	assert.Equal(t, 0, n3)
 	assert.False(t, done1)
 	assert.False(t, done2)
 	assert.True(t, done3)
 
-	// Test: Invalid header field name
+	// Test: Missing header field name
 	headers = NewHeaders()
 	data = []byte("       : localhost:42069       \r\n\r\n")
+	n, done, err = headers.Parse(data)
+	require.Error(t, err)
+	assert.Equal(t, 0, n)
+	assert.False(t, done)
+
+	// Test: Invalid header field name
+	headers = NewHeaders()
+	data = []byte("H©st: localhost:42069\r\n\r\n")
 	n, done, err = headers.Parse(data)
 	require.Error(t, err)
 	assert.Equal(t, 0, n)

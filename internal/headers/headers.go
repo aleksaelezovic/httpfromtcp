@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"errors"
 	"strings"
+	"unicode"
 )
 
 type Headers map[string]string
@@ -38,6 +39,12 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		if fieldValue == "" {
 			fieldValue = word
 		} else {
+			return 0, false, errors.New("invalid header")
+		}
+	}
+	fieldName = strings.ToLower(fieldName)
+	for _, ch := range fieldName {
+		if !unicode.IsLetter(ch) && !unicode.IsNumber(ch) && !strings.ContainsRune("!#$%&'*+-.^_`|~", ch) {
 			return 0, false, errors.New("invalid header")
 		}
 	}

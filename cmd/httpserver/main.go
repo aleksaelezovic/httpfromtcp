@@ -16,6 +16,15 @@ const port = 42069
 
 func main() {
 	server, err := server.Serve(port, func(w *response.Writer, req *request.Request) {
+		if req.RequestLine.RequestTarget == "/video" {
+			bytes, err := os.ReadFile("assets/vim.mp4")
+			if err != nil {
+				log.Printf("Error reading file: %v", err)
+				return
+			}
+			w.WriteResponseWithBody(200, "video/mp4", bytes)
+			return
+		}
 		if path, found := strings.CutPrefix(req.RequestLine.RequestTarget, "/httpbin"); found {
 			req.RequestLine.RequestTarget = path
 			handlerProxyHttpbin(w, req)

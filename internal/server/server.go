@@ -43,7 +43,7 @@ func (s *Server) handle(conn net.Conn) {
 	w := response.NewWriter(conn)
 	req, err := request.RequestFromReader(conn)
 	if err != nil {
-		log.Printf("Could not write error response: %v", err)
+		log.Printf("Could not process request: %v", err)
 		return
 	}
 	s.handler(w, req)

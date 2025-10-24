@@ -48,7 +48,11 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 			return 0, false, errors.New("invalid header")
 		}
 	}
-	h[fieldName] = fieldValue
+	if h[fieldName] != "" {
+		h[fieldName] += ", " + fieldValue
+	} else {
+		h[fieldName] = fieldValue
+	}
 	return sepIdx + 2, false, nil
 }
 

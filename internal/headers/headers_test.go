@@ -59,4 +59,15 @@ func TestHeadersParsing(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, 0, n)
 	assert.False(t, done)
+
+	// Test: Multi-value header
+	headers = NewHeaders()
+	headers["accept"] = "application/json"
+	data = []byte("Accept: text/html\r\n\r\n")
+	n, done, err = headers.Parse(data)
+	require.NoError(t, err)
+	require.NotNil(t, headers)
+	assert.Equal(t, "application/json, text/html", headers["accept"])
+	assert.Equal(t, len(data)-2, n)
+	assert.False(t, done)
 }

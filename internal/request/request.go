@@ -145,16 +145,21 @@ func RequestFromReader(r io.Reader) (*Request, error) {
 			}
 		}
 
-		n, err = req.parse(b[bParsed:bRead])
-		bParsed += n
-		if err != nil {
-			return nil, err
-		}
+		for {
+			n, err = req.parse(b[bParsed:bRead])
+			bParsed += n
+			if err != nil {
+				return nil, err
+			}
 
-		if bRead == len(b) {
-			bNew := make([]byte, len(b)*2)
-			copy(bNew, b)
-			b = bNew
+			if bRead == len(b) {
+				bNew := make([]byte, len(b)*2)
+				copy(bNew, b)
+				b = bNew
+			}
+			if n == 0 || req.state == requestStateDone {
+				break
+			}
 		}
 	}
 	if req.state != requestStateDone {

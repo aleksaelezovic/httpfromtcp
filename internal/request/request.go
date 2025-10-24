@@ -51,25 +51,25 @@ func parseRequestLine(data []byte) (RequestLine, int, error) {
 	}
 	firstLine := strings.Split(string(data[:sepIdx]), " ")
 	if len(firstLine) != 3 {
-		return RequestLine{}, sepIdx, errors.New("invalid request line")
+		return RequestLine{}, sepIdx + 2, errors.New("invalid request line")
 	}
 	method, requestTarget, httpVersion := firstLine[0], firstLine[1], firstLine[2]
 	for _, c := range method {
 		if !(unicode.IsLetter(c) && unicode.IsUpper(c)) {
-			return RequestLine{}, sepIdx, errors.New("invalid method")
+			return RequestLine{}, sepIdx + 2, errors.New("invalid method")
 		}
 	}
 	if httpVersion != "HTTP/1.1" {
 		fmt.Println(firstLine)
 		fmt.Println(httpVersion)
-		return RequestLine{}, sepIdx, errors.New("unsupported HTTP version")
+		return RequestLine{}, sepIdx + 2, errors.New("unsupported HTTP version")
 	}
 	requestLine := RequestLine{
 		HttpVersion:   strings.Split(httpVersion, "/")[1],
 		RequestTarget: requestTarget,
 		Method:        method,
 	}
-	return requestLine, sepIdx, nil
+	return requestLine, sepIdx + 2, nil
 }
 
 func RequestFromReader(r io.Reader) (*Request, error) {

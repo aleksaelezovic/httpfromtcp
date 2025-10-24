@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -16,12 +17,14 @@ type requestState int
 const (
 	requestStateInitialized requestState = iota
 	requestStateParsingHeaders
+	requestStateParsingBody
 	requestStateDone
 )
 
 type Request struct {
 	RequestLine RequestLine
 	Headers     headers.Headers
+	Body        []byte
 	state       requestState
 }
 
@@ -52,9 +55,37 @@ func (r *Request) parse(data []byte) (int, error) {
 		{
 			n, done, err := r.Headers.Parse(data)
 			if done {
-				r.state = requestStateDone
+				if r.Headers.Get("Content-Length") != "" {
+					contentLength, err := strconv.Atoi(r.Headers.Get("Content-Length"))
+					if err != nil {
+						return 0, errors.New("invalid content-length header")
+					}
+					if contentLength == 0 {
+						r.state = requestStateDone
+					} else {
+						r.state = requestStateParsingBody
+					}
+				} else {
+					r.state = requestStateDone
+				}
 			}
 			return n, err
+		}
+	case requestStateParsingBody:
+		{
+			r.Body = append(r.Body, data...)
+			contentLength, err := strconv.Atoi(r.Headers.Get("Content-Length"))
+			if err != nil {
+				return 0, errors.New("invalid content-length header")
+			}
+			if len(r.Body) > contentLength {
+				return 0, errors.New("content length mismatch")
+			}
+			if len(r.Body) == contentLength {
+				r.state = requestStateDone
+				return contentLength, nil
+			}
+			return len(data), nil
 		}
 	default:
 		return 0, errors.New("invalid request state")
@@ -125,6 +156,9 @@ func RequestFromReader(r io.Reader) (*Request, error) {
 			copy(bNew, b)
 			b = bNew
 		}
+	}
+	if req.state != requestStateDone {
+		return nil, errors.New("partially parsed request")
 	}
 	return req, nil
 }

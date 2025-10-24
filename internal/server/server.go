@@ -1,9 +1,7 @@
 package server
 
 import (
-	"bytes"
 	"fmt"
-	"io"
 	"log"
 	"net"
 	"sync/atomic"
@@ -18,6 +16,8 @@ type Server struct {
 	closed   atomic.Bool
 	handler  Handler
 }
+
+type Handler func(w *response.Writer, req *request.Request)
 
 func (s *Server) Close() error {
 	s.closed.Store(true)
@@ -40,36 +40,13 @@ func (s *Server) listen() {
 
 func (s *Server) handle(conn net.Conn) {
 	defer conn.Close()
+	w := response.NewWriter(conn)
 	req, err := request.RequestFromReader(conn)
 	if err != nil {
-		err = NewHandlerError(400, "Bad request").WriteResponse(conn)
-		if err != nil {
-			log.Printf("Could not write error response: %v", err)
-		}
+		log.Printf("Could not write error response: %v", err)
 		return
 	}
-	buf := bytes.NewBuffer([]byte{})
-	handlerErr := s.handler(buf, req)
-	if handlerErr != nil {
-		err = handlerErr.WriteResponse(conn)
-		if err != nil {
-			log.Printf("Could not write error response: %v", err)
-		}
-	} else {
-		headers := response.GetDefaultHeaders(buf.Len())
-		err = response.WriteStatusLine(conn, response.OK)
-		if err != nil {
-			log.Printf("Could not write status line: %v", err)
-		}
-		err = response.WriteHeaders(conn, headers)
-		if err != nil {
-			log.Printf("Could not write headers: %v", err)
-		}
-		_, err = io.Copy(conn, buf)
-		if err != nil {
-			log.Printf("Could not write response body: %v", err)
-		}
-	}
+	s.handler(w, req)
 }
 
 func Serve(port int, handler Handler) (*Server, error) {

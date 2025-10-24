@@ -14,6 +14,11 @@ func (h Headers) Get(fieldname string) string {
 	return h[fieldname]
 }
 
+func (h Headers) Set(fieldname, value string) {
+	fieldname = strings.ToLower(fieldname)
+	h[fieldname] = value
+}
+
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	sepIdx := bytes.Index(data, []byte("\r\n"))
 	if sepIdx == 0 {

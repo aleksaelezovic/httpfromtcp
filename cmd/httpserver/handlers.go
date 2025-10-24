@@ -1,6 +1,7 @@
 package main
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"io"
 	"net/http"
@@ -17,23 +18,25 @@ func handlerProxyHttpbin(w *response.Writer, r *request.Request) {
 		fmt.Printf("Error getting response from httpbin.org: %v", err)
 		return
 	}
-	headers := headers.NewHeaders()
+	h := headers.NewHeaders()
 	for key, val := range resp.Header {
-		headers.Set(key, strings.Join(val, ", "))
+		h.Set(key, strings.Join(val, ", "))
 	}
-	delete(headers, "content-length")
-	headers.Set("Transfer-Encoding", "chunked")
+	delete(h, "content-length")
+	h.Set("Transfer-Encoding", "chunked")
+	h.Set("Trailer", "X-Content-SHA256, X-Content-Length")
 	err = w.WriteStatusLine(response.StatusCode(resp.StatusCode))
 	if err != nil {
 		fmt.Printf("Error writing status line: %v", err)
 		return
 	}
-	err = w.WriteHeaders(headers)
+	err = w.WriteHeaders(h)
 	if err != nil {
 		fmt.Printf("Error writing headers: %v", err)
 		return
 	}
 	b := make([]byte, 1024)
+	body := make([]byte, 0)
 	for {
 		n, err := resp.Body.Read(b)
 		if err != nil {
@@ -44,13 +47,17 @@ func handlerProxyHttpbin(w *response.Writer, r *request.Request) {
 			return
 		}
 		fmt.Printf("Read %d bytes from httpbin.org\n", n)
+		body = append(body, b[:n]...)
 		n, err = w.WriteChunkedBody(b[:n])
 		if err != nil {
 			fmt.Printf("Error writing response: %v", err)
 			return
 		}
 	}
-	_, err = w.WriteChunkedBodyDone()
+	t := headers.NewHeaders()
+	t["X-Content-SHA256"] = fmt.Sprintf("%x", sha256.Sum256(body))
+	t["X-Content-Length"] = fmt.Sprintf("%d", len(body))
+	_, err = w.WriteChunkedBodyDone(t)
 	if err != nil {
 		fmt.Printf("Error writing response: %v", err)
 		return

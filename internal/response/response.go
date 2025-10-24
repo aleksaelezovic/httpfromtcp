@@ -22,6 +22,7 @@ const (
 	stateStatusLine writerState = iota
 	stateHeaders
 	stateBody
+	stateTrailers
 )
 
 type Writer struct {
@@ -120,11 +121,34 @@ func (w *Writer) WriteChunkedBody(body []byte) (int, error) {
 	return n1 + n2, err
 }
 
-func (w *Writer) WriteChunkedBodyDone() (int, error) {
+func (w *Writer) WriteChunkedBodyDone(trailers headers.Headers) (int, error) {
 	if w.state != stateBody {
 		return 0, ErrInvalidState
 	}
-	return w.writer.Write([]byte("0\r\n\r\n"))
+	n1, err := w.writer.Write([]byte("0\r\n"))
+	if err != nil {
+		return n1, err
+	}
+	w.state = stateTrailers
+	n2, err := w.writeTrailers(trailers)
+	return n1 + n2, err
+}
+
+func (w *Writer) writeTrailers(headers headers.Headers) (int, error) {
+	n1 := 0
+	for key, value := range headers {
+		n, err := io.WriteString(w.writer, fmt.Sprintf("%s: %s\r\n", key, value))
+		if err != nil {
+			return n1, err
+		}
+		n1 += n
+	}
+	n2, err := io.WriteString(w.writer, "\r\n")
+	if err != nil {
+		return n1, err
+	}
+	w.state = stateTrailers
+	return n1 + n2, err
 }
 
 func (w *Writer) WriteTextResponse(body string, statusCode StatusCode) error {

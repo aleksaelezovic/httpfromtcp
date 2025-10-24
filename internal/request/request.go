@@ -106,9 +106,12 @@ func RequestFromReader(r io.Reader) (*Request, error) {
 		bRead += n
 		if err != nil {
 			if err == io.EOF {
-				break
+				if bRead <= bParsed {
+					break
+				}
+			} else {
+				return nil, err
 			}
-			return nil, err
 		}
 
 		n, err = req.parse(b[bParsed:bRead])

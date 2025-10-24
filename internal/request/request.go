@@ -7,17 +7,21 @@ import (
 	"io"
 	"strings"
 	"unicode"
+
+	"github.com/aleksaelezovic/httpfromtcp/internal/headers"
 )
 
 type requestState int
 
 const (
-	initialized requestState = iota
-	done
+	requestStateInitialized requestState = iota
+	requestStateParsingHeaders
+	requestStateDone
 )
 
 type Request struct {
 	RequestLine RequestLine
+	Headers     headers.Headers
 	state       requestState
 }
 
@@ -28,20 +32,33 @@ type RequestLine struct {
 }
 
 func (r *Request) parse(data []byte) (int, error) {
-	if r.state == done {
+	switch r.state {
+	case requestStateDone:
 		return 0, errors.New("request already parsed")
+	case requestStateInitialized:
+		{
+			requestLine, parsed, err := parseRequestLine(data)
+			if err != nil {
+				return 0, err
+			}
+			if parsed == 0 {
+				return 0, nil
+			}
+			r.RequestLine = requestLine
+			r.state = requestStateParsingHeaders
+			return parsed, nil
+		}
+	case requestStateParsingHeaders:
+		{
+			n, done, err := r.Headers.Parse(data)
+			if done {
+				r.state = requestStateDone
+			}
+			return n, err
+		}
+	default:
+		return 0, errors.New("invalid request state")
 	}
-	requestLine, parsed, err := parseRequestLine(data)
-	if err != nil {
-		return 0, err
-	}
-	if parsed == 0 {
-		return 0, nil
-	}
-	r.RequestLine = requestLine
-	// ..todo
-	r.state = done
-	return parsed, nil
 }
 
 func parseRequestLine(data []byte) (RequestLine, int, error) {
@@ -74,12 +91,14 @@ func parseRequestLine(data []byte) (RequestLine, int, error) {
 
 func RequestFromReader(r io.Reader) (*Request, error) {
 	b := make([]byte, 8)
-	req := &Request{}
-	req.state = initialized
+	req := &Request{
+		state:   requestStateInitialized,
+		Headers: headers.NewHeaders(),
+	}
 	bRead := 0
 	bParsed := 0
 	for {
-		if req.state == done {
+		if req.state == requestStateDone {
 			break
 		}
 

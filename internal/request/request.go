@@ -3,13 +3,22 @@ package request
 import (
 	"bytes"
 	"errors"
+	"fmt"
 	"io"
 	"strings"
 	"unicode"
 )
 
+type requestState int
+
+const (
+	initialized requestState = iota
+	done
+)
+
 type Request struct {
 	RequestLine RequestLine
+	state       requestState
 }
 
 type RequestLine struct {
@@ -18,41 +27,82 @@ type RequestLine struct {
 	Method        string
 }
 
-func parseRequestLine(request []byte) (RequestLine, error) {
-	lines := bytes.Split(request, []byte("\r\n"))
-	if len(lines) == 0 {
-		return RequestLine{}, errors.New("empty request")
+func (r *Request) parse(data []byte) (int, error) {
+	if r.state == done {
+		return 0, errors.New("request already parsed")
 	}
-	firstLine := strings.Split(string(lines[0]), " ")
+	requestLine, parsed, err := parseRequestLine(data)
+	if err != nil {
+		return 0, err
+	}
+	if parsed == 0 {
+		return 0, nil
+	}
+	r.RequestLine = requestLine
+	// ..todo
+	r.state = done
+	return parsed, nil
+}
+
+func parseRequestLine(data []byte) (RequestLine, int, error) {
+	sepIdx := bytes.Index(data, []byte("\r\n"))
+	if sepIdx == -1 {
+		return RequestLine{}, 0, nil
+	}
+	firstLine := strings.Split(string(data[:sepIdx]), " ")
 	if len(firstLine) != 3 {
-		return RequestLine{}, errors.New("invalid request line")
+		return RequestLine{}, sepIdx, errors.New("invalid request line")
 	}
 	method, requestTarget, httpVersion := firstLine[0], firstLine[1], firstLine[2]
 	for _, c := range method {
 		if !(unicode.IsLetter(c) && unicode.IsUpper(c)) {
-			return RequestLine{}, errors.New("invalid method")
+			return RequestLine{}, sepIdx, errors.New("invalid method")
 		}
 	}
 	if httpVersion != "HTTP/1.1" {
-		return RequestLine{}, errors.New("unsupported HTTP version")
+		fmt.Println(firstLine)
+		fmt.Println(httpVersion)
+		return RequestLine{}, sepIdx, errors.New("unsupported HTTP version")
 	}
-	return RequestLine{
+	requestLine := RequestLine{
 		HttpVersion:   strings.Split(httpVersion, "/")[1],
 		RequestTarget: requestTarget,
 		Method:        method,
-	}, nil
+	}
+	return requestLine, sepIdx, nil
 }
 
 func RequestFromReader(r io.Reader) (*Request, error) {
-	request, err := io.ReadAll(r)
-	if err != nil {
-		return nil, err
+	b := make([]byte, 8)
+	req := &Request{}
+	req.state = initialized
+	bRead := 0
+	bParsed := 0
+	for {
+		if req.state == done {
+			break
+		}
+
+		n, err := r.Read(b[bRead:])
+		bRead += n
+		if err != nil {
+			if err == io.EOF {
+				break
+			}
+			return nil, err
+		}
+
+		n, err = req.parse(b[bParsed:bRead])
+		bParsed += n
+		if err != nil {
+			return nil, err
+		}
+
+		if bRead == len(b) {
+			bNew := make([]byte, len(b)*2)
+			copy(bNew, b)
+			b = bNew
+		}
 	}
-	requestLine, err := parseRequestLine(request)
-	if err != nil {
-		return nil, err
-	}
-	return &Request{
-		RequestLine: requestLine,
-	}, nil
+	return req, nil
 }

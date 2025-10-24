@@ -3,6 +3,7 @@ package response
 import (
 	"fmt"
 	"io"
+	"strconv"
 
 	"github.com/aleksaelezovic/httpfromtcp/internal/headers"
 )
@@ -84,6 +85,46 @@ func (w *Writer) WriteBody(body []byte) (int, error) {
 	}
 	n, err := w.writer.Write(body)
 	return n, err
+}
+
+func (w *Writer) WriteResponseWithBody(statusCode StatusCode, contentType string, body []byte) error {
+	headers := headers.NewHeaders()
+	headers.Set("Content-Type", contentType)
+	headers.Set("Content-Length", strconv.Itoa(len(body)))
+	headers.Set("Connection", "close")
+	if err := w.WriteStatusLine(statusCode); err != nil {
+		return err
+	}
+	if err := w.WriteHeaders(headers); err != nil {
+		return err
+	}
+	if _, err := w.WriteBody(body); err != nil {
+		return err
+	}
+	return nil
+}
+
+func (w *Writer) WriteChunkedBody(body []byte) (int, error) {
+	if w.state != stateBody {
+		return 0, ErrInvalidState
+	}
+	size := len(body)
+	if size == 0 {
+		return 0, nil
+	}
+	n1, err := fmt.Fprintf(w.writer, "%x\r\n", size)
+	if err != nil {
+		return n1, err
+	}
+	n2, err := w.writer.Write(append(body, byte('\r'), byte('\n')))
+	return n1 + n2, err
+}
+
+func (w *Writer) WriteChunkedBodyDone() (int, error) {
+	if w.state != stateBody {
+		return 0, ErrInvalidState
+	}
+	return w.writer.Write([]byte("0\r\n\r\n"))
 }
 
 func (w *Writer) WriteTextResponse(body string, statusCode StatusCode) error {

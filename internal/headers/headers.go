@@ -49,7 +49,7 @@ func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 		if fieldValue == "" {
 			fieldValue = word
 		} else {
-			return 0, false, errors.New("invalid header")
+			fieldValue += ", " + word
 		}
 	}
 	fieldName = strings.ToLower(fieldName)

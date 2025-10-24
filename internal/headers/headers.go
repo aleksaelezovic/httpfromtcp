@@ -9,10 +9,15 @@ import (
 
 type Headers map[string]string
 
+func (h Headers) Get(fieldname string) string {
+	fieldname = strings.ToLower(fieldname)
+	return h[fieldname]
+}
+
 func (h Headers) Parse(data []byte) (n int, done bool, err error) {
 	sepIdx := bytes.Index(data, []byte("\r\n"))
 	if sepIdx == 0 {
-		return 0, true, nil
+		return 2, true, nil
 	}
 	if sepIdx == -1 {
 		return 0, false, nil
